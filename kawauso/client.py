@@ -37,6 +37,7 @@ DEFAULT_WAIT_TIMEOUT_MS = 1_800_000
 DEFAULT_CHECKOUT_EXPIRES_IN_SECS = 1800
 _USD_STABLECOINS = frozenset({"USDC", "USDT", "DAI", "PYUSD", "USDE"})
 _CHECKOUT_RECEIVE_COINS = frozenset({"XMR", "ZEC", "USDC"})
+_CHECKOUT_BG_MODES = frozenset({"scenic", "solid", "custom"})
 TERMINAL_SWAP_STATUSES = frozenset(
     {"completed", "failed", "expired", "refunded", "pool_rejected"}
 )
@@ -206,11 +207,85 @@ def solve_pow_header(
 
 
 @dataclass(frozen=True)
+class CheckoutTheme:
+    """Universal checkout page visual theme serialized into `/pay#<b64u>` fragments."""
+
+    title: Optional[str] = None
+    brand: Optional[str] = None
+    accent: Optional[str] = None
+    bg_mode: Optional[str] = None
+    bg_color: Optional[str] = None
+    bg_url: Optional[str] = None
+    border_color: Optional[str] = None
+    avatar_url: Optional[str] = None
+    success_title: Optional[str] = None
+    success_subtitle: Optional[str] = None
+
+
+@dataclass(frozen=True)
 class CheckoutLink:
     """Result returned by create_checkout_link()."""
 
     url: str
     fragment: Dict[str, Any]
+
+
+def _apply_checkout_theme(
+    fragment: Dict[str, Any],
+    theme: Optional[CheckoutTheme | Mapping[str, Any]],
+) -> None:
+    if theme is None:
+        return
+    if isinstance(theme, CheckoutTheme):
+        raw: Mapping[str, Any] = {
+            "title": theme.title,
+            "brand": theme.brand,
+            "accent": theme.accent,
+            "bg_mode": theme.bg_mode,
+            "bg_color": theme.bg_color,
+            "bg_url": theme.bg_url,
+            "border_color": theme.border_color,
+            "avatar_url": theme.avatar_url,
+            "success_title": theme.success_title,
+            "success_subtitle": theme.success_subtitle,
+        }
+    elif isinstance(theme, Mapping):
+        raw = theme
+    else:
+        raise TypeError("theme must be a CheckoutTheme or mapping")
+
+    def _read(*keys: str) -> Optional[str]:
+        for key in keys:
+            val = raw.get(key)
+            if isinstance(val, str):
+                trimmed = val.strip()
+                if trimmed:
+                    return trimmed
+        return None
+
+    field_map = (
+        ("t", ("title",)),
+        ("bn", ("brand",)),
+        ("ac", ("accent",)),
+        ("bgColor", ("bg_color", "bgColor")),
+        ("bg", ("bg_url", "bgUrl")),
+        ("borderColor", ("border_color", "borderColor")),
+        ("av", ("avatar_url", "avatarUrl")),
+        ("okTitle", ("success_title", "successTitle")),
+        ("okSub", ("success_subtitle", "successSubtitle")),
+    )
+    for frag_key, src_keys in field_map:
+        val = _read(*src_keys)
+        if val is not None:
+            fragment[frag_key] = val
+
+    bg_mode = _read("bg_mode", "bgMode")
+    if bg_mode is not None:
+        if bg_mode not in _CHECKOUT_BG_MODES:
+            raise ValueError(
+                f"Unsupported theme bg_mode: {bg_mode!r} (expected scenic, solid, or custom)"
+            )
+        fragment["bgMode"] = bg_mode
 
 
 def _parse_approved_binary_hashes_env(raw: Optional[str]) -> Optional[list[str]]:
@@ -262,6 +337,7 @@ def create_checkout_link(
     merchant_pubkey_hybrid: str = "",
     merchant_sig_hybrid: str = "",
     now_unix: Optional[int] = None,
+    theme: Optional[CheckoutTheme | Mapping[str, Any]] = None,
 ) -> CheckoutLink:
     """Generate a blind `/pay#<b64u>` checkout URL in one call."""
     dest = destination.strip()
@@ -290,6 +366,7 @@ def create_checkout_link(
         "mode": clean_mode,
         "expires_at_unix": now + expires_in_secs,
     }
+    _apply_checkout_theme(fragment, theme)
     encoded_json = json.dumps(fragment, separators=(",", ":")).encode("utf-8")
     b64u = base64.urlsafe_b64encode(encoded_json).decode("ascii").rstrip("=")
     if base_url.strip():
@@ -724,6 +801,7 @@ class KawausoClient:
         merchant_pubkey_hybrid: str = "",
         merchant_sig_hybrid: str = "",
         now_unix: Optional[int] = None,
+        theme: Optional[CheckoutTheme | Mapping[str, Any]] = None,
     ) -> CheckoutLink:
         """Generate a `/pay#<b64u>` link using client base_url and default payout address if omitted."""
         dest = destination.strip() or self._default_payout_addresses.get(
@@ -740,6 +818,7 @@ class KawausoClient:
             merchant_pubkey_hybrid=merchant_pubkey_hybrid,
             merchant_sig_hybrid=merchant_sig_hybrid,
             now_unix=now_unix,
+            theme=theme,
         )
 
     def wait_for_payment(

@@ -16,6 +16,7 @@ import urllib.request
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from kawauso import (
+    CheckoutTheme,
     DEFAULT_API_URL,
     DeepPoolAcknowledgmentRequiredError,
     KAWAUSO_NETWORK_REALM,
@@ -371,6 +372,58 @@ class TestKawausoPythonErgonomics(unittest.TestCase):
         self.assertEqual(usdc.fragment["settlement_rail"], "private_usdc")
         self.assertEqual(usdc.fragment["destination"], "0x55649E01B5Df198D18D95b5cc5051630cfD45564")
         self.assertTrue(usdc.url.startswith(f"{DEFAULT_API_URL}/pay#"))
+
+        # Universal CheckoutTheme dataclass
+        themed = create_checkout_link(
+            base_url="https://kawauso.app",
+            destination="8PyThemedXmr",
+            amount="42.00",
+            receive_coin="XMR",
+            now_unix=now,
+            theme=CheckoutTheme(
+                title="Acme VPN Pro",
+                brand="Acme Privacy",
+                accent="#38a5ff",
+                bg_mode="solid",
+                bg_color="#0f172a",
+                bg_url="https://cdn.acme.example/bg.webp",
+                border_color="#2b5680",
+                avatar_url="https://cdn.acme.example/logo.png",
+                success_title="License Activated",
+                success_subtitle="Your key is ready.",
+            ),
+        )
+        decoded = decode_checkout_fragment(themed.url)
+        self.assertEqual(decoded["t"], "Acme VPN Pro")
+        self.assertEqual(decoded["bn"], "Acme Privacy")
+        self.assertEqual(decoded["ac"], "#38a5ff")
+        self.assertEqual(decoded["bgMode"], "solid")
+        self.assertEqual(decoded["bgColor"], "#0f172a")
+        self.assertEqual(decoded["bg"], "https://cdn.acme.example/bg.webp")
+        self.assertEqual(decoded["borderColor"], "#2b5680")
+        self.assertEqual(decoded["av"], "https://cdn.acme.example/logo.png")
+        self.assertEqual(decoded["okTitle"], "License Activated")
+        self.assertEqual(decoded["okSub"], "Your key is ready.")
+
+        # Plain dict theme (snake_case or camelCase)
+        themed_dict = client.create_checkout_link(
+            amount="15.00",
+            receive_coin="USDC",
+            now_unix=now,
+            theme={"title": "Dict Theme", "accent": "#7ed800", "bgMode": "custom", "bgUrl": "https://cdn.acme.example/hero.jpg"},
+        )
+        self.assertEqual(themed_dict.fragment["t"], "Dict Theme")
+        self.assertEqual(themed_dict.fragment["ac"], "#7ed800")
+        self.assertEqual(themed_dict.fragment["bgMode"], "custom")
+        self.assertEqual(themed_dict.fragment["bg"], "https://cdn.acme.example/hero.jpg")
+
+        with self.assertRaises(ValueError):
+            create_checkout_link(
+                destination="8PyThemedXmr",
+                amount="1",
+                receive_coin="XMR",
+                theme={"bg_mode": "invalid"},
+            )
 
     def test_deep_pool_disclosure_ack_and_freeze_proof_fields(self) -> None:
         disclosure = {
