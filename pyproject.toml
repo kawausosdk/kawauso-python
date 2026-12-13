@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kawauso"
+version = "0.1.0"
+description = "Official zero-dependency Python SDK for the Kawauso non-custodial privacy payment and routing API."
+license = { text = "MIT" }
+requires-python = ">=3.10"
+keywords = ["kawauso", "privacy", "payments", "monero", "post-quantum", "webhooks"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://kawauso.app"
+Documentation = "https://kawauso.app/docs/sdk/python/"
+Repository = "https://github.com/kawausosdk/kawauso-python"
+
+[tool.setuptools.packages.find]
+include = ["kawauso*"]
